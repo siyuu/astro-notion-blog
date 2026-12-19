@@ -1,0 +1,147 @@
+---
+import { Icon } from 'astro-icon/components';
+
+interface Props {
+  slug: string;
+}
+
+const { slug } = Astro.props;
+---
+
+<button
+  type="button"
+  class="like-button"
+  data-slug={slug}
+  aria-label="LIKE"
+>
+  <span class="like-icon-outline" aria-hidden="true">
+    <Icon name="octicon:heart-24" />
+  </span>
+  <span class="like-icon-fill" aria-hidden="true">
+    <Icon name="octicon:heart-fill-24" />
+  </span>
+  <span class="like-count">-</span>
+</button>
+
+<script>
+  const buttons = document.querySelectorAll<HTMLButtonElement>('.like-button');
+
+  buttons.forEach(async (btn) => {
+    const slug = btn.dataset.slug;
+    if (!slug) return;
+
+    const countEl = btn.querySelector('.like-count');
+    if (!countEl) return;
+
+    const storageKey = `liked:${slug}`;
+
+    // 1. すでにローカルでいいね済みなら見た目を反映
+    if (localStorage.getItem(storageKey) === '1') {
+      btn.classList.add('liked');
+      btn.disabled = true;
+    }
+
+    // 2. サーバーから現在のいいね数を取得
+    try {
+      const res = await fetch(`/api/like?slug=${encodeURIComponent(slug)}`);
+      if (res.ok) {
+        const data = await res.json();
+        countEl.textContent = String(data.count);
+      }
+    } catch {
+      countEl.textContent = '0';
+    }
+
+    // 3. クリック時に送信
+    btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/like', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug }),
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          countEl.textContent = String(data.count);
+          btn.classList.add('liked');
+          localStorage.setItem(storageKey, '1');
+        } else {
+          btn.disabled = false;
+        }
+      } catch {
+        btn.disabled = false;
+      }
+    });
+  });
+</script>
+
+<style is:global>
+  .like-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: 48px;
+    padding: 0 1.1rem;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    border-radius: 999px;
+    background-color: transparent;
+    color: var(--fg);
+    box-shadow: 2px 4px 12px rgba(0, 0, 0, 0.2);
+    cursor: pointer;
+    font-size: 0.95rem;
+    transition: all 0.2s ease;
+  }
+
+  .like-button svg {
+    width: 24px;
+    height: 24px;
+    display: block;
+  }
+
+  .like-icon-outline {
+    display: inline-flex;
+  }
+
+  .like-icon-fill {
+    display: none;
+  }
+
+  .like-button.liked .like-icon-outline {
+    display: none;
+  }
+
+  .like-button.liked .like-icon-fill {
+    display: inline-flex;
+  }
+
+  .like-button:hover:not(:disabled) {
+    background-color: rgba(128, 128, 128, 0.15);
+    border-color: #e25555;
+    color: #e25555;
+  }
+
+  .like-button.liked {
+    border-color: #e25555;
+    background-color: rgba(226, 85, 85, 0.15);
+    color: #e25555;
+    cursor: default;
+  }
+
+  @media (max-width: 640px) {
+    .like-button {
+      height: 40px;
+      padding: 0 0.9rem;
+      font-size: 0.9rem;
+    }
+
+    .like-button svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
+</style>
